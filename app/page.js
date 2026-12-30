@@ -305,6 +305,7 @@ export default function Page() {
   const liveTouchStartRef = useRef(null)
   const liveNavigationLockRef = useRef(0)
   const liveTransitionTimerRef = useRef(null)
+  const autoJoinedLiveIdRef = useRef(null)
 
   const selectedCatalog = cur
     ? isCommunicationBusinessChannel(cur)
@@ -593,7 +594,20 @@ export default function Page() {
     let reconnectTimer
     let connectTimedOut = false
     setLiveListReady(false)
-    const socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`)
+    const externalLiveWsUrl = process.env.NEXT_PUBLIC_LIVE_WS_URL?.trim()
+    let socketUrl
+    if (externalLiveWsUrl) {
+      socketUrl = externalLiveWsUrl
+        .replace(/^http:/, 'ws:')
+        .replace(/^https:/, 'wss:')
+      if (!socketUrl.includes('://')) {
+        socketUrl = `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${socketUrl.replace(/^\/+/, '')}`
+      }
+      if (!/\/ws$/.test(socketUrl)) socketUrl = `${socketUrl.replace(/\/+$/, '')}/ws`
+    } else {
+      socketUrl = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`
+    }
+    const socket = new WebSocket(socketUrl)
     socketRef.current = socket
     let connectionTimer = window.setTimeout(() => {
       if (closed || socket.readyState !== WebSocket.CONNECTING) return
@@ -944,6 +958,15 @@ export default function Page() {
   }, [authUser?.id, authUser?.role, authUser?.shopKey])
 
   useEffect(() => {
+    if (!authUser || screen !== 'dashboard' || activeLiveId || !liveSessions.length) return
+    const availableLive = liveSessions.find((live) => live.hostUserId !== authUser.id)
+    if (!availableLive) return
+    if (autoJoinedLiveIdRef.current === availableLive.id) return
+    autoJoinedLiveIdRef.current = availableLive.id
+    joinLive(availableLive)
+  }, [authUser?.id, screen, activeLiveId, liveSessions])
+
+  useEffect(() => {
     if (!authUser) return
     if (!['dashboard', 'admin'].includes(screen)) return
     const socket = socketRef.current
@@ -1105,6 +1128,8 @@ export default function Page() {
       say('Server live belum tersambung. Coba muat ulang halaman.')
       return
     }
+    const liveVideoTrack = streamRef.current?.getVideoTracks().find((track) => track.readyState === 'live')
+    if (liveVideoTrack) liveVideoTrack.enabled = true
     if (!streamRef.current?.getVideoTracks().some((track) => track.readyState === 'live') ||
       !streamRef.current.getAudioTracks().some((track) => track.readyState === 'live')) {
       say('Kamera dan mikrofon belum siap. Coba mulai lagi.')
