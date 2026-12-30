@@ -246,6 +246,8 @@ export default function Page() {
   const [cameraPreviewReady, setCameraPreviewReady] = useState(false)
   const [endLiveId, setEndLiveId] = useState(null)
   const [liveChat, setLiveChat] = useState([])
+  const chatRef = useRef(null)
+  const chatFollowBottomRef = useRef(true)
   const [liveTransition, setLiveTransition] = useState('')
   const [adminUsers, setAdminUsers] = useState([])
   const [adminUserDrafts, setAdminUserDrafts] = useState({})
@@ -558,6 +560,14 @@ export default function Page() {
   }
 
   useEffect(() => { activeLiveIdRef.current = activeLiveId }, [activeLiveId])
+
+  useEffect(() => {
+    const chat = chatRef.current
+    if (!chat) return
+    if (chatFollowBottomRef.current) {
+      chat.scrollTop = chat.scrollHeight
+    }
+  }, [liveChat, sheet])
 
   useEffect(() => {
     if (screen !== 's3' || !activeLive?.startedAt) {
@@ -2435,7 +2445,18 @@ export default function Page() {
               {!isCommunicationCatalog && <button onClick={() => buy(pin.id)}>Beli</button>}
             </div>
           )}
-          <div className="chat">
+          <div
+            ref={chatRef}
+            className="chat"
+            onWheel={(event) => event.stopPropagation()}
+            onTouchStart={(event) => event.stopPropagation()}
+            onTouchEnd={(event) => event.stopPropagation()}
+            onScroll={(event) => {
+              const chat = event.currentTarget
+              chatFollowBottomRef.current =
+                chat.scrollTop + chat.clientHeight >= chat.scrollHeight - 24
+            }}
+          >
             {liveChat.map((message) => (
               <div key={message.id}>
                 <button className="u" type="button" onClick={() => replyToCommenter(message.username || message.name)}>
