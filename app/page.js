@@ -298,6 +298,7 @@ export default function Page() {
   const peerConnectionsRef = useRef(new Map())
   const pendingCandidatesRef = useRef(new Map())
   const joinedLivesRef = useRef(new Set())
+  const liveRetryRef = useRef(new Map())
   const hostLiveIdRef = useRef(null)
   const startingLiveRef = useRef(false)
   const livePreparationRef = useRef(0)
@@ -611,14 +612,15 @@ export default function Page() {
         peerConnectionsRef.current.delete(key)
       }
       pendingCandidatesRef.current.delete(key)
-      if (!hasSellingPrivileges(authUser.role)) {
-        setRemoteStreams((current) => {
-          if (!current[liveKey]) return current
-          const next = { ...current }
-          delete next[liveKey]
-          return next
-        })
-      }
+      const hasAnotherConnection = [...peerConnectionsRef.current.keys()]
+        .some((connectionKey) => connectionKey.startsWith(`${liveKey}:`))
+      if (hasAnotherConnection) return
+      setRemoteStreams((current) => {
+        if (!current[liveKey]) return current
+        const next = { ...current }
+        delete next[liveKey]
+        return next
+      })
     }
     const makePeer = (liveKey, peerId) => {
       const key = `${liveKey}:${peerId}`
@@ -630,8 +632,12 @@ export default function Page() {
         if (event.candidate) sendSocket({ type: 'signal', liveId: liveKey, peerId, signal: { candidate: event.candidate } })
       }
       peer.ontrack = (event) => {
-        const remoteStream = event.streams[0]
-        if (remoteStream) setRemoteStreams((current) => ({ ...current, [liveKey]: remoteStream }))
+        const remoteStream = event.streams?.[0] ||
+          (event.track ? new MediaStream([event.track]) : null)
+        if (remoteStream) {
+          liveRetryRef.current.delete(liveKey)
+          setRemoteStreams((current) => ({ ...current, [liveKey]: remoteStream }))
+        }
       }
       peer.onconnectionstatechange = () => {
         if (['failed', 'closed'].includes(peer.connectionState)) closePeer(liveKey, peerId)
@@ -1035,6 +1041,32 @@ export default function Page() {
     }
   }, [screen, activeLiveId, audioEnabled, remoteStreams, cameraOn])
 
+  useEffect(() => {
+    if (screen !== 's3' || !activeLiveId || hostLiveIdRef.current) return undefined
+    const liveId = activeLiveId
+    const retryTimer = window.setInterval(() => {
+      const stream = remoteStreams[liveId]
+      const hasLiveVideo = stream?.getVideoTracks().some((track) => track.readyState === 'live')
+      if (hasLiveVideo) {
+        liveRetryRef.current.delete(liveId)
+        return
+      }
+      const retryCount = liveRetryRef.current.get(liveId) || 0
+      if (retryCount >= 4) return
+      liveRetryRef.current.set(liveId, retryCount + 1)
+      const socket = socketRef.current
+      if (socket?.readyState !== WebSocket.OPEN) return
+      socket.send(JSON.stringify({ type: 'live:leave', liveId }))
+      joinedLivesRef.current.delete(liveId)
+      window.setTimeout(() => {
+        if (activeLiveIdRef.current !== liveId || socket.readyState !== WebSocket.OPEN) return
+        joinedLivesRef.current.add(liveId)
+        socket.send(JSON.stringify({ type: 'live:join', liveId }))
+      }, 250)
+    }, 3000)
+    return () => window.clearInterval(retryTimer)
+  }, [screen, activeLiveId, remoteStreams])
+
   const startLive = async () => {
     if (!shop || startingLive || liveConfirmOpen) return
     if (!socketRef.current || socketRef.current.readyState !== WebSocket.OPEN) {
@@ -1137,9 +1169,31 @@ export default function Page() {
     setAudioEnabled(true)
     setViewers(live.viewers)
     const socket = socketRef.current
-    if (socket?.readyState === WebSocket.OPEN && !joinedLivesRef.current.has(live.id)) {
+    if (socket?.readyState === WebSocket.OPEN) {
+      if (joinedLivesRef.current.has(live.id)) {
+        socket.send(JSON.stringify({ type: 'live:leave', liveId: live.id }))
+        joinedLivesRef.current.delete(live.id)
+        for (const key of peerConnectionsRef.current.keys()) {
+          if (!key.startsWith(`${live.id}:`)) continue
+          peerConnectionsRef.current.get(key)?.close()
+          peerConnectionsRef.current.delete(key)
+          pendingCandidatesRef.current.delete(key)
+        }
+        setRemoteStreams((current) => {
+          if (!current[live.id]) return current
+          const next = { ...current }
+          delete next[live.id]
+          return next
+        })
+        window.setTimeout(() => {
+          if (activeLiveIdRef.current !== live.id || socket.readyState !== WebSocket.OPEN) return
+          joinedLivesRef.current.add(live.id)
+          socket.send(JSON.stringify({ type: 'live:join', liveId: live.id }))
+        }, 180)
+      } else {
       joinedLivesRef.current.add(live.id)
       socket.send(JSON.stringify({ type: 'live:join', liveId: live.id }))
+      }
     }
     setScreen('s3')
     const stream = remoteStreams[live.id]
