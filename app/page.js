@@ -842,8 +842,8 @@ export default function Page() {
       setSocketReady(false)
       setLiveListReady(false)
       const issue = connectTimedOut
-        ? 'Server live tidak merespons. Mencoba menyambungkan kembali…'
-        : 'Koneksi live terputus. Mencoba menyambungkan kembali…'
+        ? 'Live harus terkoneksi'
+        : 'Live harus terkoneksi'
       setSocketIssue(issue)
       if (!hostLiveIdRef.current) say(issue)
       startingLiveRef.current = false
@@ -1975,7 +1975,7 @@ export default function Page() {
                   ? 'Siaran dari semua toko Online Selling dan kanal Komunikasi Bisnis akan muncul di sini secara otomatis.'
                   : 'Siaran dari Online Selling dan Dosen - Online Selling akan muncul di halaman ini secara otomatis.'}
               </p>
-              {!socketReady && <small>Menyambungkan ke server live…</small>}
+              {!socketReady && <small>Live harus terkoneksi</small>}
             </div>
           )}
         </div>
@@ -2330,7 +2330,7 @@ export default function Page() {
           {canStartLiveInDomain(authUser?.role, isCommunicationBusinessChannel(cur) ? COMMUNICATION_BUSINESS : ONLINE_SELLING) && (
             <button className="item" onClick={startLive} disabled={startingLive || liveConfirmOpen || !socketReady}>
               <span className="ic"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fe2c55" strokeWidth="2"><rect x="3" y="6" width="13" height="12" rx="2" /><path d="M16 10l5-3v10l-5-3" /></svg></span>
-              <span><b>{startingLive ? 'Menyiapkan siaran…' : 'Mulai siaran live'}</b><small>{socketReady ? 'Kamera dan mikrofon akan disiapkan sebelum siaran dimulai.' : socketIssue || 'Menghubungkan ke server live…'}</small></span><span className="go">›</span>
+              <span><b>{startingLive ? 'Menyiapkan siaran…' : 'Mulai siaran live'}</b><small>{socketReady ? 'Kamera dan mikrofon akan disiapkan sebelum siaran dimulai.' : socketIssue || 'Live harus terkoneksi'}</small></span><span className="go">›</span>
             </button>
           )}
           {isCommunicationBusinessChannel(cur) && (
