@@ -21,6 +21,12 @@ Untuk Railway dan Vercel, set environment variable `DATABASE_URL` dengan format:
 
 Aplikasi mendukung juga `MYSQL_URL` atau `MYSQL_PUBLIC_URL` sebagai fallback. `DATABASE_URL` diprioritaskan dibanding variabel `DB_*`. Jika Railway menyediakan parameter SSL, tambahkan query seperti `?sslmode=require` atau `?ssl=true`.
 
+Untuk streaming live dari Vercel, set juga `NEXT_PUBLIC_LIVE_WS_URL` ke URL publik server Railway yang menjalankan `npm start`, misalnya:
+
+    NEXT_PUBLIC_LIVE_WS_URL=wss://nama-aplikasi.up.railway.app
+
+URL boleh memakai `https://` atau `wss://`; aplikasi akan menambah `/ws` bila belum ada. Tanpa variabel ini, halaman Vercel menampilkan daftar live melalui API tetapi tidak mencoba membuat WebSocket berulang kali.
+
 Untuk menyalin database lokal ke Railway:
 
     $env:TARGET_DATABASE_URL = "mysql://USER:PASSWORD@HOST:PORT/DATABASE"

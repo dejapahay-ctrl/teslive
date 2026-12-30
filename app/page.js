@@ -234,6 +234,7 @@ export default function Page() {
   const [authBusy, setAuthBusy] = useState(false)
   const [socketReady, setSocketReady] = useState(false)
   const [socketIssue, setSocketIssue] = useState('')
+  const [liveTransportUnavailable, setLiveTransportUnavailable] = useState(false)
   const [socketReconnectKey, setSocketReconnectKey] = useState(0)
   const [liveSessions, setLiveSessions] = useState([])
   const [liveListReady, setLiveListReady] = useState(false)
@@ -583,7 +584,31 @@ export default function Page() {
     let reconnectTimer
     let connectTimedOut = false
     setLiveListReady(false)
-    const socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`)
+    const externalLiveWsUrl = process.env.NEXT_PUBLIC_LIVE_WS_URL?.trim()
+    const vercelRuntime = location.hostname.endsWith('.vercel.app') ||
+      location.hostname.endsWith('.vercel.dev')
+    if (vercelRuntime && !externalLiveWsUrl) {
+      setLiveTransportUnavailable(true)
+      setSocketReady(false)
+      setSocketIssue('Pembaruan live aktif. Streaming kamera memerlukan server Railway.')
+      return () => {
+        closed = true
+      }
+    }
+    setLiveTransportUnavailable(false)
+    let socketUrl
+    if (externalLiveWsUrl) {
+      socketUrl = externalLiveWsUrl
+        .replace(/^http:/, 'ws:')
+        .replace(/^https:/, 'wss:')
+      if (!socketUrl.includes('://')) {
+        socketUrl = `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${socketUrl.replace(/^\/+/, '')}`
+      }
+      if (!/\/ws$/.test(socketUrl)) socketUrl = `${socketUrl.replace(/\/+$/, '')}/ws`
+    } else {
+      socketUrl = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`
+    }
+    const socket = new WebSocket(socketUrl)
     socketRef.current = socket
     let connectionTimer = window.setTimeout(() => {
       if (closed || socket.readyState !== WebSocket.CONNECTING) return
@@ -843,9 +868,8 @@ export default function Page() {
       setLiveListReady(false)
       const issue = connectTimedOut
         ? 'Server live tidak merespons. Mencoba menyambungkan kembali…'
-        : 'Koneksi live terputus. Mencoba menyambungkan kembali…'
+        : 'Sambungan live ke server terputus. Mencoba menyambungkan kembali…'
       setSocketIssue(issue)
-      if (!hostLiveIdRef.current) say(issue)
       startingLiveRef.current = false
       livePreparationRef.current += 1
       setStartingLive(false)
@@ -1975,7 +1999,7 @@ export default function Page() {
                   ? 'Siaran dari semua toko Online Selling dan kanal Komunikasi Bisnis akan muncul di sini secara otomatis.'
                   : 'Siaran dari Online Selling dan Dosen - Online Selling akan muncul di halaman ini secara otomatis.'}
               </p>
-              {!socketReady && <small>Menyambungkan ke server live…</small>}
+              {!socketReady && <small>{liveTransportUnavailable ? 'Pembaruan live tersedia tanpa streaming kamera.' : 'Menyambungkan ke server live…'}</small>}
             </div>
           )}
         </div>
@@ -2330,7 +2354,7 @@ export default function Page() {
           {canStartLiveInDomain(authUser?.role, isCommunicationBusinessChannel(cur) ? COMMUNICATION_BUSINESS : ONLINE_SELLING) && (
             <button className="item" onClick={startLive} disabled={startingLive || liveConfirmOpen || !socketReady}>
               <span className="ic"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fe2c55" strokeWidth="2"><rect x="3" y="6" width="13" height="12" rx="2" /><path d="M16 10l5-3v10l-5-3" /></svg></span>
-              <span><b>{startingLive ? 'Menyiapkan siaran…' : 'Mulai siaran live'}</b><small>{socketReady ? 'Kamera dan mikrofon akan disiapkan sebelum siaran dimulai.' : socketIssue || 'Menghubungkan ke server live…'}</small></span><span className="go">›</span>
+              <span><b>{startingLive ? 'Menyiapkan siaran…' : 'Mulai siaran live'}</b><small>{socketReady ? 'Kamera dan mikrofon akan disiapkan sebelum siaran dimulai.' : liveTransportUnavailable ? 'Streaming memerlukan server live Railway.' : socketIssue || 'Menghubungkan ke server live…'}</small></span><span className="go">›</span>
             </button>
           )}
           {isCommunicationBusinessChannel(cur) && (
