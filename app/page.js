@@ -845,20 +845,22 @@ export default function Page() {
         ? 'Server live tidak merespons. Mencoba menyambungkan kembali…'
         : 'Koneksi live terputus. Mencoba menyambungkan kembali…'
       setSocketIssue(issue)
-      say(issue)
-      hostLiveIdRef.current = null
+      if (!hostLiveIdRef.current) say(issue)
       startingLiveRef.current = false
       livePreparationRef.current += 1
       setStartingLive(false)
       setLiveConfirmOpen(false)
       setCameraPreviewReady(false)
-      stopCamera()
-      setCameraOn(false)
-      setActiveLiveId(null)
-      activeLiveIdRef.current = null
-      setAudioEnabled(false)
-      setRemoteStreams({})
-      setScreen(landingScreenFor(authUser))
+      if (hostLiveIdRef.current) {
+        stopCamera()
+        setCameraOn(false)
+        hostLiveIdRef.current = null
+        setActiveLiveId(null)
+        activeLiveIdRef.current = null
+        setAudioEnabled(false)
+        setRemoteStreams({})
+        setScreen(landingScreenFor(authUser))
+      }
       reconnectTimer = window.setTimeout(() => {
         if (!closed) setSocketReconnectKey((key) => key + 1)
       }, 1500)
@@ -898,6 +900,33 @@ export default function Page() {
       console.error('Shop load failed:', error)
       say(error.message)
     })
+  }, [authUser?.id, authUser?.role, authUser?.shopKey])
+
+  useEffect(() => {
+    if (!authUser) return undefined
+    let cancelled = false
+    const refreshLives = async () => {
+      try {
+        const response = await fetch('/api/live', { cache: 'no-store' })
+        if (!response.ok) return
+        const result = await response.json()
+        if (cancelled || !Array.isArray(result.lives)) return
+        setLiveSessions(result.lives)
+        setLiveListReady(true)
+        const active = result.lives.find((live) => live.id === activeLiveIdRef.current)
+        if (active) setViewers(active.viewers)
+      } catch (error) {
+        console.warn('Live fallback polling failed:', error)
+      }
+    }
+    refreshLives()
+    const timer = window.setInterval(refreshLives, 3000)
+    document.addEventListener('visibilitychange', refreshLives)
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', refreshLives)
+    }
   }, [authUser?.id, authUser?.role, authUser?.shopKey])
 
   useEffect(() => {
