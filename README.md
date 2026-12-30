@@ -15,6 +15,19 @@ Jalankan MySQL dari Laragon, lalu buat database:
 
 Salin `.env.example` menjadi `.env.local`, lalu sesuaikan `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, dan `DB_NAME`. Nilai bawaan cocok untuk Laragon lokal dengan user `root` tanpa kata sandi. Tabel `mpie_state` dan `mpie_users` dibuat otomatis saat server pertama kali dijalankan. Akun disimpan masing-masing sebagai baris di `mpie_users`; toko dan sesi disimpan di `mpie_state`. Jika database masih kosong, data lama dari `data/mpie.json` akan diimpor satu kali, termasuk seluruh akun; file lama tidak dihapus otomatis.
 
+Untuk Railway dan Vercel, set environment variable `DATABASE_URL` dengan format:
+
+    mysql://USER:PASSWORD@HOST:PORT/DATABASE
+
+Aplikasi mendukung juga `MYSQL_URL` atau `MYSQL_PUBLIC_URL` sebagai fallback. `DATABASE_URL` diprioritaskan dibanding variabel `DB_*`. Jika Railway menyediakan parameter SSL, tambahkan query seperti `?sslmode=require` atau `?ssl=true`.
+
+Untuk menyalin database lokal ke Railway:
+
+    $env:TARGET_DATABASE_URL = "mysql://USER:PASSWORD@HOST:PORT/DATABASE"
+    npm run db:migrate:railway
+
+Variabel `SOURCE_DATABASE_URL` opsional; tanpa itu migrasi memakai `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, dan `DB_NAME` dari environment atau `.env.local`. Skrip membuat tabel target jika belum ada dan mengganti isi `mpie_state` serta `mpie_users` dari database lokal.
+
 ## Akun dan role
 
 - Akun dibuat oleh **Superadmin** dari halaman administrasi dengan username, kata sandi, role, dan toko/kanal tujuan. Superadmin dapat memilih **Semua Area**, sedangkan Dosen dapat memilih semua toko atau semua kanal dalam areanya; perubahan role atau penetapan toko/kanal tersimpan saat tombol **Simpan** ditekan. Akun tanpa penetapan tidak dapat masuk. Pendaftaran mandiri tidak tersedia. Username terdiri dari 3–32 karakter: huruf, angka, titik, garis bawah, atau tanda hubung.

@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "node server.js dev",
     "build": "next build",
-    "start": "node server.js"
+    "start": "node server.js",
+    "db:migrate:railway": "node scripts/migrate-database.js"
   },
   "dependencies": {
     "next": "15.5.28",
